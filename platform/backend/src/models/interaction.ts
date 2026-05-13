@@ -671,6 +671,7 @@ class InteractionModel {
       );
 
       const updatePromises: Promise<void>[] = [];
+      let organizationIdForLimitScope: string | undefined;
 
       if (agentTeamIds.length === 0) {
         logger.warn(
@@ -687,6 +688,7 @@ class InteractionModel {
             .limit(1);
 
           if (existingOrgLimits.length > 0) {
+            organizationIdForLimitScope = existingOrgLimits[0].entityId;
             updatePromises.push(
               LimitModel.updateTokenLimitUsage(
                 "organization",
@@ -712,6 +714,7 @@ class InteractionModel {
 
         // Update organization-level token cost limits (from first team's organization)
         if (teams.length > 0 && teams[0].organizationId) {
+          organizationIdForLimitScope = teams[0].organizationId;
           updatePromises.push(
             LimitModel.updateTokenLimitUsage(
               "organization",
@@ -732,6 +735,7 @@ class InteractionModel {
               model,
               inputTokens,
               outputTokens,
+              team.organizationId ?? undefined,
             ),
           );
         }
@@ -745,6 +749,7 @@ class InteractionModel {
           model,
           inputTokens,
           outputTokens,
+          organizationIdForLimitScope,
         ),
       );
 
@@ -756,6 +761,7 @@ class InteractionModel {
             model,
             inputTokens,
             outputTokens,
+            organizationIdForLimitScope,
           ),
         );
       }
@@ -768,6 +774,7 @@ class InteractionModel {
             model,
             inputTokens,
             outputTokens,
+            organizationIdForLimitScope,
           ),
         );
       }

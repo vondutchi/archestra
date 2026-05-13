@@ -10,7 +10,12 @@ import {
 import { z } from "zod";
 import logger from "@/logging";
 import { LimitModel } from "@/models";
-import { LimitEntityTypeSchema, LimitTypeSchema, UuidIdSchema } from "@/types";
+import {
+  LimitCleanupIntervalSchema,
+  LimitEntityTypeSchema,
+  LimitTypeSchema,
+  UuidIdSchema,
+} from "@/types";
 import {
   catchError,
   defineArchestraTool,
@@ -35,6 +40,9 @@ const LimitOutputItemSchema = z.object({
     .describe(
       "Models targeted by a token_cost limit. Null or empty array means all models.",
     ),
+  cleanupInterval: LimitCleanupIntervalSchema.optional().describe(
+    "How often this limit's usage resets. Null means use the organization default.",
+  ),
   mcpServerName: z
     .string()
     .nullable()
@@ -74,6 +82,9 @@ const CreateLimitToolArgsSchema = z
       .string()
       .optional()
       .describe("Tool name. Required for tool_calls limits."),
+    cleanup_interval: LimitCleanupIntervalSchema.optional().describe(
+      "Optional cleanup interval for this limit. Omit or null to use the organization default.",
+    ),
   })
   .strict()
   .superRefine((args, ctx) => {
@@ -128,6 +139,8 @@ const registry = defineArchestraTools([
               : null,
           mcpServerName: args.mcp_server_name,
           toolName: args.tool_name,
+          cleanupInterval: args.cleanup_interval,
+          organizationId: context.organizationId,
         });
 
         return structuredSuccessResult(
@@ -140,7 +153,11 @@ const registry = defineArchestraTools([
             limit.limitValue
           }${limit.model ? `\nModel: ${limit.model}` : "\nModel: All models"}${
             limit.mcpServerName ? `\nMCP Server: ${limit.mcpServerName}` : ""
-          }${limit.toolName ? `\nTool: ${limit.toolName}` : ""}`,
+          }${limit.toolName ? `\nTool: ${limit.toolName}` : ""}${
+            limit.cleanupInterval
+              ? `\nCleanup Interval: ${limit.cleanupInterval}`
+              : ""
+          }`,
         );
       } catch (error) {
         return catchError(error, "creating limit");
@@ -205,6 +222,8 @@ const registry = defineArchestraTools([
             if (limit.mcpServerName)
               result += `\n  MCP Server: ${limit.mcpServerName}`;
             if (limit.toolName) result += `\n  Tool: ${limit.toolName}`;
+            if (limit.cleanupInterval)
+              result += `\n  Cleanup Interval: ${limit.cleanupInterval}`;
             if (limit.lastCleanup)
               result += `\n  Last Cleanup: ${limit.lastCleanup}`;
             return result;
@@ -232,6 +251,9 @@ const registry = defineArchestraTools([
           .number()
           .optional()
           .describe("Optional new limit value."),
+        cleanup_interval: LimitCleanupIntervalSchema.optional().describe(
+          "Optional new cleanup interval for this limit.",
+        ),
       })
       .strict(),
     outputSchema: z.object({
@@ -250,6 +272,9 @@ const registry = defineArchestraTools([
         if (args.limit_value !== undefined) {
           updateData.limitValue = args.limit_value;
         }
+        if (args.cleanup_interval !== undefined) {
+          updateData.cleanupInterval = args.cleanup_interval;
+        }
 
         if (Object.keys(updateData).length === 0) {
           return errorResult("No fields provided to update.");
@@ -263,7 +288,11 @@ const registry = defineArchestraTools([
 
         return structuredSuccessResult(
           { limit },
-          `Successfully updated limit.\n\nLimit ID: ${limit.id}\nEntity Type: ${limit.entityType}\nEntity ID: ${limit.entityId}\nLimit Type: ${limit.limitType}\nLimit Value: ${limit.limitValue}`,
+          `Successfully updated limit.\n\nLimit ID: ${limit.id}\nEntity Type: ${limit.entityType}\nEntity ID: ${limit.entityId}\nLimit Type: ${limit.limitType}\nLimit Value: ${limit.limitValue}${
+            limit.cleanupInterval
+              ? `\nCleanup Interval: ${limit.cleanupInterval}`
+              : ""
+          }`,
         );
       } catch (error) {
         return catchError(error, "updating limit");

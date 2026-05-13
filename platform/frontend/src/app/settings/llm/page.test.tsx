@@ -31,9 +31,28 @@ vi.mock("@/lib/teams/team.query", () => ({
   }),
 }));
 
+vi.mock("@/lib/llm-models.query", () => ({
+  useModelsWithApiKeys: () => ({
+    data: [
+      {
+        modelId: "gpt-4o",
+        provider: "openai",
+        pricePerMillionInput: "2.50",
+        pricePerMillionOutput: "10.00",
+      },
+    ],
+  }),
+}));
+
 vi.mock("@/lib/auth/auth.query", () => ({
   useHasPermissions: () => ({ data: true, isPending: false }),
   useMissingPermissions: () => [],
+}));
+
+vi.mock("@/components/llm-model-picker", () => ({
+  LlmModelPicker: ({ value }: { value: string[] }) => (
+    <div>{value.includes("all") ? "All models" : value.join(",")}</div>
+  ),
 }));
 
 import LlmSettingsPage from "./page";
@@ -56,6 +75,9 @@ beforeEach(() => {
     compressionScope: "organization",
     convertToolResultsToToon: true,
     limitCleanupInterval: "1h",
+    defaultUserLimitValue: null,
+    defaultUserLimitModel: null,
+    defaultUserLimitCleanupInterval: null,
   };
   mockTeams = [];
 });
@@ -74,5 +96,20 @@ describe("LlmSettingsPage", () => {
     );
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("shows default user limit settings when enabled", () => {
+    mockOrganization = {
+      ...mockOrganization,
+      defaultUserLimitValue: 25,
+      defaultUserLimitModel: ["gpt-4o"],
+      defaultUserLimitCleanupInterval: "12h",
+    };
+
+    renderPage();
+
+    expect(screen.getByText("Default user limit")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("25")).toBeInTheDocument();
+    expect(screen.getByText("gpt-4o")).toBeInTheDocument();
   });
 });

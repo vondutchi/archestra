@@ -1,5 +1,6 @@
 import { ADMIN_ROLE_NAME, MEMBER_ROLE_NAME } from "@shared";
 import { describe, expect, test } from "@/test";
+import LimitModel from "./limit";
 import MemberModel from "./member";
 
 describe("MemberModel", () => {
@@ -65,6 +66,33 @@ describe("MemberModel", () => {
       expect(result2[0]?.organizationId).toBe(org2.id);
       expect(result1[0]?.role).toBe(MEMBER_ROLE_NAME);
       expect(result2[0]?.role).toBe(ADMIN_ROLE_NAME);
+    });
+
+    test("creates default user limit for new members", async ({
+      makeUser,
+      makeOrganization,
+    }) => {
+      const user = await makeUser();
+      const org = await makeOrganization({
+        defaultUserLimitValue: 15,
+        defaultUserLimitModel: ["gpt-4o"],
+        defaultUserLimitCleanupInterval: "24h",
+      });
+
+      await MemberModel.create(user.id, org.id, MEMBER_ROLE_NAME);
+
+      const limits = await LimitModel.findAll("user", user.id);
+      expect(limits).toHaveLength(1);
+      expect(limits[0]).toMatchObject({
+        organizationId: org.id,
+        entityType: "user",
+        entityId: user.id,
+        limitType: "token_cost",
+        limitValue: 15,
+        model: ["gpt-4o"],
+        cleanupInterval: "24h",
+        isDefaultUserLimit: true,
+      });
     });
   });
 

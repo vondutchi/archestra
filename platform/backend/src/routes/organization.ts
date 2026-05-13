@@ -17,6 +17,7 @@ import {
   InvitationModel,
   KbDocumentModel,
   KnowledgeBaseConnectorModel,
+  LimitModel,
   LlmProviderApiKeyModel,
   McpToolCallModel,
   MemberModel,
@@ -149,6 +150,14 @@ const organizationRoutes: FastifyPluginAsyncZod = async (fastify) => {
 
       if (!organization) {
         throw new ApiError(404, "Organization not found");
+      }
+
+      if (
+        body.defaultUserLimitValue !== undefined ||
+        body.defaultUserLimitModel !== undefined ||
+        body.defaultUserLimitCleanupInterval !== undefined
+      ) {
+        await LimitModel.syncDefaultUserLimitsForOrganization(organizationId);
       }
 
       return reply.send(organization);

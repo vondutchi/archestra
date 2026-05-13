@@ -167,9 +167,7 @@ async function makeVirtualApiKey(
 /**
  * Creates a test organization in the database
  */
-async function makeOrganization(
-  overrides: Partial<Pick<InsertOrganization, "name" | "slug">> = {},
-) {
+async function makeOrganization(overrides: Partial<InsertOrganization> = {}) {
   const orgId = crypto.randomUUID();
   const [org] = await db
     .insert(schema.organizationsTable)

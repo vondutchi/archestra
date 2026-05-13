@@ -666,6 +666,50 @@ describe("LimitModel", () => {
       expect(modelUsage[0].currentUsageTokensOut).toBe(200);
     });
 
+    test("scopes user usage updates to organization-specific limits", async ({
+      makeUser,
+      makeOrganization,
+    }) => {
+      const user = await makeUser();
+      const org1 = await makeOrganization();
+      const org2 = await makeOrganization();
+
+      const org1Limit = await LimitModel.create({
+        entityType: "user",
+        entityId: user.id,
+        organizationId: org1.id,
+        limitType: "token_cost",
+        limitValue: 1000000,
+        model: ["gpt-4o"],
+      });
+
+      const org2Limit = await LimitModel.create({
+        entityType: "user",
+        entityId: user.id,
+        organizationId: org2.id,
+        limitType: "token_cost",
+        limitValue: 1000000,
+        model: ["gpt-4o"],
+      });
+
+      await LimitModel.updateTokenLimitUsage(
+        "user",
+        user.id,
+        "gpt-4o",
+        100,
+        200,
+        org1.id,
+      );
+
+      const org1Usage = await LimitModel.getRawModelUsage(org1Limit.id);
+      const org2Usage = await LimitModel.getRawModelUsage(org2Limit.id);
+
+      expect(org1Usage[0].currentUsageTokensIn).toBe(100);
+      expect(org1Usage[0].currentUsageTokensOut).toBe(200);
+      expect(org2Usage[0].currentUsageTokensIn).toBe(0);
+      expect(org2Usage[0].currentUsageTokensOut).toBe(0);
+    });
+
     test("should update token usage for a virtual_key limit", async ({
       makeOrganization,
       makeSecret,
@@ -1078,6 +1122,51 @@ describe("LimitModel", () => {
 
       expect(limits).toHaveLength(1);
       expect(limits[0].limitType).toBe("token_cost");
+    });
+
+    test("should scope validation limits by organization when provided", async ({
+      makeUser,
+      makeOrganization,
+    }) => {
+      const user = await makeUser();
+      const org1 = await makeOrganization();
+      const org2 = await makeOrganization();
+
+      const legacyLimit = await LimitModel.create({
+        entityType: "user",
+        entityId: user.id,
+        limitType: "token_cost",
+        limitValue: 1000000,
+        model: ["gpt-4o"],
+      });
+      const org1Limit = await LimitModel.create({
+        entityType: "user",
+        entityId: user.id,
+        organizationId: org1.id,
+        limitType: "token_cost",
+        limitValue: 1000000,
+        model: ["gpt-4o"],
+      });
+      const org2Limit = await LimitModel.create({
+        entityType: "user",
+        entityId: user.id,
+        organizationId: org2.id,
+        limitType: "token_cost",
+        limitValue: 1000000,
+        model: ["gpt-4o"],
+      });
+
+      const limits = await LimitModel.findLimitsForValidation(
+        "user",
+        user.id,
+        "token_cost",
+        org1.id,
+      );
+
+      expect(limits.map((limit) => limit.id).sort()).toEqual(
+        [legacyLimit.id, org1Limit.id].sort(),
+      );
+      expect(limits.map((limit) => limit.id)).not.toContain(org2Limit.id);
     });
 
     test("should find virtual_key limits for validation", async ({
@@ -2099,6 +2188,69 @@ describe("cleanupLimitsIfNeeded", () => {
         entities: { organization: "non-existent-org-id" },
       }),
     ).resolves.toBeUndefined();
+  });
+
+  test("uses per-limit cleanup interval before organization default", async ({
+    makeOrganization,
+  }) => {
+    const org = await makeOrganization({ limitCleanupInterval: "1m" });
+
+    const explicitHourlyLimit = await LimitModel.create({
+      entityType: "organization",
+      entityId: org.id,
+      limitType: "token_cost",
+      limitValue: 1000000,
+      model: ["gpt-4o"],
+      cleanupInterval: "1h",
+    });
+    const inheritedMonthlyLimit = await LimitModel.create({
+      entityType: "organization",
+      entityId: org.id,
+      limitType: "token_cost",
+      limitValue: 1000000,
+      model: ["claude-3-5-sonnet-20241022"],
+      cleanupInterval: null,
+    });
+
+    await LimitModel.updateTokenLimitUsage(
+      "organization",
+      org.id,
+      "gpt-4o",
+      500,
+      500,
+    );
+    await LimitModel.updateTokenLimitUsage(
+      "organization",
+      org.id,
+      "claude-3-5-sonnet-20241022",
+      300,
+      300,
+    );
+
+    const twoHoursAgo = new Date();
+    twoHoursAgo.setHours(twoHoursAgo.getHours() - 2);
+    await LimitModel.patch(explicitHourlyLimit.id, {
+      lastCleanup: twoHoursAgo,
+    });
+    await LimitModel.patch(inheritedMonthlyLimit.id, {
+      lastCleanup: twoHoursAgo,
+    });
+
+    await LimitModel.cleanupLimitsIfNeeded({
+      entities: { organization: org.id },
+    });
+
+    const explicitUsage = await LimitModel.getRawModelUsage(
+      explicitHourlyLimit.id,
+    );
+    expect(explicitUsage[0].currentUsageTokensIn).toBe(0);
+    expect(explicitUsage[0].currentUsageTokensOut).toBe(0);
+
+    const inheritedUsage = await LimitModel.getRawModelUsage(
+      inheritedMonthlyLimit.id,
+    );
+    expect(inheritedUsage[0].currentUsageTokensIn).toBe(300);
+    expect(inheritedUsage[0].currentUsageTokensOut).toBe(300);
   });
 
   test("with entities and entityType filter", async ({

@@ -402,6 +402,7 @@ export function useUpdateLlmSettings(
     onSuccess: (updatedOrganization) => {
       if (!updatedOrganization) return;
       queryClient.setQueryData(organizationKeys.details(), updatedOrganization);
+      queryClient.invalidateQueries({ queryKey: ["limits"] });
       toast.success(onSuccessMessage);
     },
   });

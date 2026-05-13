@@ -303,4 +303,46 @@ describe("limits routes", () => {
       cleanupSpy.mockRestore();
     });
   });
+
+  describe("POST/PATCH /api/limits", () => {
+    test("persists per-limit cleanup interval", async ({ makeAgent }) => {
+      const agent = await makeAgent({
+        name: "Cleanup Interval Agent",
+        organizationId,
+      });
+
+      const createResponse = await app.inject({
+        method: "POST",
+        url: "/api/limits",
+        payload: {
+          entityType: "agent",
+          entityId: agent.id,
+          limitType: "token_cost",
+          limitValue: 100,
+          model: ["gpt-4o"],
+          cleanupInterval: "12h",
+        },
+      });
+
+      expect(createResponse.statusCode).toBe(200);
+      expect(createResponse.json()).toMatchObject({
+        entityType: "agent",
+        entityId: agent.id,
+        cleanupInterval: "12h",
+      });
+
+      const updateResponse = await app.inject({
+        method: "PATCH",
+        url: `/api/limits/${createResponse.json().id}`,
+        payload: {
+          cleanupInterval: "1w",
+        },
+      });
+
+      expect(updateResponse.statusCode).toBe(200);
+      expect(updateResponse.json()).toMatchObject({
+        cleanupInterval: "1w",
+      });
+    });
+  });
 });

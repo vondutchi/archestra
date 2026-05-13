@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 import type * as originalConfigModule from "@/config";
 import * as embeddingClients from "@/knowledge-base/embedding-clients";
+import { LimitModel } from "@/models";
 import LlmProviderApiKeyModel from "@/models/llm-provider-api-key";
 import LlmProviderApiKeyModelLinkModel from "@/models/llm-provider-api-key-model";
 import ModelModel from "@/models/model";
@@ -436,6 +437,57 @@ describe("organization routes", () => {
         convertToolResultsToToon: false,
         limitCleanupInterval: "12h",
       });
+    });
+
+    test("syncs default user limits for existing members", async ({
+      makeMember,
+      makeUser,
+    }) => {
+      const member = await makeUser();
+      await makeMember(member.id, organizationId, { role: "member" });
+
+      const response = await app.inject({
+        method: "PATCH",
+        url: "/api/organization/llm-settings",
+        payload: {
+          defaultUserLimitValue: 25,
+          defaultUserLimitModel: ["gpt-4o"],
+          defaultUserLimitCleanupInterval: "12h",
+        },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        defaultUserLimitValue: 25,
+        defaultUserLimitModel: ["gpt-4o"],
+        defaultUserLimitCleanupInterval: "12h",
+      });
+
+      const limits = await LimitModel.findAll("user", member.id);
+      expect(limits).toHaveLength(1);
+      expect(limits[0]).toMatchObject({
+        entityType: "user",
+        entityId: member.id,
+        organizationId,
+        limitType: "token_cost",
+        limitValue: 25,
+        model: ["gpt-4o"],
+        cleanupInterval: "12h",
+        isDefaultUserLimit: true,
+      });
+
+      const clearResponse = await app.inject({
+        method: "PATCH",
+        url: "/api/organization/llm-settings",
+        payload: {
+          defaultUserLimitValue: null,
+          defaultUserLimitModel: null,
+          defaultUserLimitCleanupInterval: null,
+        },
+      });
+
+      expect(clearResponse.statusCode).toBe(200);
+      expect(await LimitModel.findAll("user", member.id)).toHaveLength(0);
     });
   });
 

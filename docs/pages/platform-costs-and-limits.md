@@ -26,7 +26,7 @@ Archestra stores both raw spend and savings. Savings can come from:
 
 ## Usage Limits
 
-Usage limits are guardrails for LLM spend. Archestra supports token-cost limits scoped to the organization, team, user, agent, LLM proxy, or virtual API key. Each limit can target one or more specific models, or apply to all models. A limit with no model specified acts as a global budget across every model the entity uses.
+Usage limits are guardrails for LLM spend. Archestra supports token-cost limits scoped to the organization, team, user, agent, LLM proxy, or virtual API key. Each limit can target one or more specific models, or apply to all models. A limit with no model specified acts as a global budget across every model the entity uses. Each limit also has its own cleanup interval, so teams can mix short-lived and longer-running budget windows in the same organization.
 
 Use organization limits for a shared platform-wide budget. Use team limits when different groups need separate spend caps. Use user limits to track and control per-user spend. Use agent limits to control spend for chat agents, and LLM proxy limits to control spend for LLM proxy profiles. Use virtual key limits to control spend per API key.
 
@@ -34,9 +34,11 @@ Limits are evaluated from recorded model usage, so pricing configuration affects
 
 ## Limit Cleanup
 
-Limit usage is periodically reset according to the configured cleanup interval. This is an operational setting, not a retention policy. It controls how often expired or completed limit windows are cleaned up so counters stay accurate and limit storage does not grow unnecessarily.
+Limit usage is periodically reset according to the limit's cleanup interval. The organization-level cleanup interval in LLM settings is the default that is preselected when admins create new limits; individual limits can override it.
 
 Use shorter intervals if you rely on tighter reset windows and want counters refreshed more aggressively.
+
+Admins can also configure a default user limit in LLM settings. When enabled, Archestra creates or updates a managed user-level token-cost limit for all current members and applies the same default to future members. Manual user limits remain separate from the managed default.
 
 ## Model Pricing
 
